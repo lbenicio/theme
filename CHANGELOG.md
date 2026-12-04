@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Keep free-text search terms out of URL fragments and analytics events while retaining search functionality.
+- Store search terms, filters, and pagination in query parameters so search states can be shared and restored with browser navigation. Migrate existing fragment-based search links. Custom analytics events continue to omit search terms.
 
 ## [0.7.2] - 2026-11-27
 

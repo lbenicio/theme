@@ -21,6 +21,10 @@
   let activeCategories = new Set();
   let searchQuery = "";
   let currentPage = 1;
+  let searchDebounceTimer;
+  let queryHistoryCloseTimer;
+  let queryHistoryEntryOpen = false;
+  let queryHistoryNeedsPush = false;
 
   function trackSearch(action, resultCount) {
     if (typeof window.__trackAnalyticsEvent !== "function") return;
@@ -58,30 +62,64 @@
   // ---- URL sync ----
   function readURLParams() {
     try {
-      const raw = window.location.hash.replace(/^#/, "");
-      const p = new URLSearchParams(raw);
+      const url = new URL(window.location.href);
+      const p = url.searchParams;
+      const legacy = new URLSearchParams(url.hash.replace(/^#/, ""));
+      const legacyKeys = ["q", "tags", "categories", "page"];
+      let migratedLegacyState = false;
+
+      // Continue to accept links created before search state moved to query parameters.
+      for (const key of legacyKeys) {
+        if (!p.has(key) && legacy.has(key)) {
+          p.set(key, legacy.get(key));
+          migratedLegacyState = true;
+        }
+      }
+
       const t = p.get("tags"),
         c = p.get("categories");
       activeTags = t ? new Set(t.split(",").filter(Boolean)) : new Set();
       activeCategories = c ? new Set(c.split(",").filter(Boolean)) : new Set();
-      searchQuery = p.get("q") || window.__themeInitialSearchQuery || "";
-      window.__themeInitialSearchQuery = "";
+      searchQuery = p.get("q") || "";
       currentPage = parseInt(p.get("page")) || 1;
-      if (searchInput && document.activeElement !== searchInput)
-        searchInput.value = searchQuery;
+      if (searchInput) searchInput.value = searchQuery;
+
+      if (migratedLegacyState) {
+        // The fragment was used only for search state; remove it after migration.
+        url.hash = "";
+        window.history.replaceState(window.history.state, "", url);
+      }
     } catch {
       // silence error
     }
   }
 
-  function writeURLParams() {
-    const sp = new URLSearchParams();
-    if (activeTags.size) sp.set("tags", [...activeTags].sort().join(","));
-    if (activeCategories.size)
-      sp.set("categories", [...activeCategories].sort().join(","));
-    if (currentPage > 1) sp.set("page", String(currentPage));
-    const qs = sp.toString();
-    window.location.hash = qs ? "#" + qs : "";
+  function writeURLParams(historyMode = "push") {
+    const url = new URL(window.location.href);
+    const stateParams = ["q", "tags", "categories", "page"];
+    stateParams.forEach((key) => url.searchParams.delete(key));
+
+    if (searchQuery) url.searchParams.set("q", searchQuery);
+    if (activeTags.size)
+      url.searchParams.set("tags", [...activeTags].sort().join(","));
+    if (activeCategories.size) {
+      url.searchParams.set(
+        "categories",
+        [...activeCategories].sort().join(","),
+      );
+    }
+    if (currentPage > 1) url.searchParams.set("page", String(currentPage));
+
+    const nextURL = url.pathname + url.search + url.hash;
+    const currentURL =
+      window.location.pathname + window.location.search + window.location.hash;
+    if (nextURL === currentURL) return;
+
+    if (historyMode === "replace") {
+      window.history.replaceState(window.history.state, "", nextURL);
+    } else {
+      window.history.pushState(window.history.state, "", nextURL);
+    }
   }
 
   // ---- Filter ----
@@ -215,6 +253,8 @@
           set.add(value);
         }
         currentPage = 1;
+        queryHistoryEntryOpen = false;
+        queryHistoryNeedsPush = false;
         writeURLParams();
         trackSearch("filter", render());
       });
@@ -229,6 +269,8 @@
         searchQuery = "";
         if (searchInput) searchInput.value = "";
         currentPage = 1;
+        queryHistoryEntryOpen = false;
+        queryHistoryNeedsPush = false;
         writeURLParams();
         trackSearch("clear", render());
       });
@@ -360,6 +402,9 @@
     nav.querySelectorAll("button[data-page]").forEach((btn) => {
       btn.addEventListener("click", () => {
         currentPage = parseInt(btn.dataset.page);
+        queryHistoryEntryOpen = false;
+        queryHistoryNeedsPush = false;
+        writeURLParams();
         render();
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
@@ -397,7 +442,7 @@
       const serverNav = serverList?.nextElementSibling;
       if (serverNav && serverNav.tagName === "NAV")
         serverNav.style.display = "";
-      writeURLParams();
+      writeURLParams("replace");
       return filtered.length;
     }
 
@@ -408,15 +453,37 @@
 
   // ---- Events ----
   if (searchInput) {
-    let debounceTimer;
     searchInput.addEventListener("input", () => {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
+      clearTimeout(searchDebounceTimer);
+      clearTimeout(queryHistoryCloseTimer);
+      if (!queryHistoryEntryOpen) queryHistoryNeedsPush = true;
+      queryHistoryEntryOpen = true;
+      searchDebounceTimer = setTimeout(() => {
         searchQuery = searchInput.value.trim();
         currentPage = 1;
-        writeURLParams();
+        writeURLParams(queryHistoryNeedsPush ? "push" : "replace");
+        queryHistoryNeedsPush = false;
         trackSearch("query", render());
       }, 250);
+    });
+
+    searchInput.addEventListener("blur", () => {
+      // Keep one history entry per typing session, rather than one per keystroke.
+      queryHistoryCloseTimer = setTimeout(() => {
+        queryHistoryEntryOpen = false;
+        queryHistoryNeedsPush = false;
+      }, 300);
+    });
+
+    searchInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      clearTimeout(searchDebounceTimer);
+      searchQuery = searchInput.value.trim();
+      currentPage = 1;
+      writeURLParams(queryHistoryNeedsPush ? "push" : "replace");
+      queryHistoryEntryOpen = false;
+      queryHistoryNeedsPush = false;
+      trackSearch("query", render());
     });
   }
 
@@ -435,13 +502,16 @@
   // ---- Init ----
   const posts = await fetchPosts();
   if (posts.length) {
-    // Trigger render via hash (handles both initial load and hash changes)
+    // Render the initial state from the URL, including shareable search parameters.
     readURLParams();
     trackSearch("shared_filter", render());
   }
 
-  // Listen for popstate (back/forward navigation)
-  window.addEventListener("hashchange", () => {
+  // Restore search state when the visitor uses browser back/forward.
+  window.addEventListener("popstate", () => {
+    clearTimeout(searchDebounceTimer);
+    queryHistoryEntryOpen = false;
+    queryHistoryNeedsPush = false;
     readURLParams();
     render();
   });

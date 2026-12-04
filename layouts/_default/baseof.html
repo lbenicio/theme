@@ -6,16 +6,17 @@
         <script>
             (function () {
                 try {
-                    const hashParameters = new URLSearchParams(window.location.hash.slice(1));
-                    if (!hashParameters.has("q")) return;
-                    window.__themeInitialSearchQuery = hashParameters.get("q") || "";
-                    hashParameters.delete("q");
-                    const safeHash = hashParameters.toString();
-                    window.history.replaceState(
-                        window.history.state,
-                        "",
-                        window.location.pathname + window.location.search + (safeHash ? "#" + safeHash : ""),
-                    );
+                    const url = new URL(window.location.href);
+                    const legacy = new URLSearchParams(url.hash.slice(1));
+                    const stateKeys = ["q", "tags", "categories", "page"];
+                    if (!stateKeys.some((key) => legacy.has(key))) return;
+                    stateKeys.forEach((key) => {
+                        if (!url.searchParams.has(key) && legacy.has(key)) {
+                            url.searchParams.set(key, legacy.get(key));
+                        }
+                    });
+                    url.hash = "";
+                    window.history.replaceState(window.history.state, "", url);
                 } catch (error) {}
             })();
         </script>

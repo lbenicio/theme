@@ -28,9 +28,9 @@ GA4 Enhanced Measurement can also collect events such as page views, outbound cl
 
 ## Keep user input out of analytics
 
-The theme does not send search terms, form field values, message text, email addresses, or raw `mailto:` recipients. Search terms stay in page memory and are removed from legacy search URL fragments before GA4 initializes. Search reports show whether searches returned results and whether a result was opened, without collecting what the visitor typed.
+The theme does not include search terms, form field values, message text, email addresses, or raw `mailto:` recipients in its custom event parameters. Search terms, selected filters, and pagination are stored in the page URL so search states can be shared and restored with browser back/forward. GA4 page views may therefore include a search term in `page_location`, even though the custom `site_search` event omits it. In each GA4 web stream, redact the `q` query parameter (and any other parameter that could contain personal information) if you do not want it in Analytics.
 
-Do not put personal information in page paths, query parameters, campaign tags, or link URLs. In each GA4 web stream, enable email redaction and configure URL query-parameter redaction for any parameter that could contain personal information. Google's [data redaction guide](https://support.google.com/analytics/answer/13544947) explains the setting and its limits. Google's [PII policy](https://support.google.com/analytics/answer/6004245) prohibits sending personally identifiable information to Analytics.
+Search terms may themselves contain personal information. Visitors should avoid entering sensitive information into search. In each GA4 web stream, enable email redaction and configure URL query-parameter redaction for `q` and any other parameter that could contain personal information. Google's [data redaction guide](https://support.google.com/analytics/answer/13544947) explains the setting and its limits. Google's [PII policy](https://support.google.com/analytics/answer/6004245) prohibits sending personally identifiable information to Analytics.
 
 ## Register custom definitions
 
@@ -68,7 +68,7 @@ Mark `generate_lead` as a key event under **Admin → Events**. GA4 recommends t
 
 ### On-site search quality
 
-In **Explore → Free form**, filter `event_name` to `site_search`, then use rows `search_scope` and `search_action`, columns `result_status`, and metric **Event count**. A high `no_results` count indicates that visitors are not finding matching content. Add `search_result_click` as a second event to compare search use with result selection. Search terms are deliberately not collected.
+In **Explore → Free form**, filter `event_name` to `site_search`, then use rows `search_scope` and `search_action`, columns `result_status`, and metric **Event count**. A high `no_results` count indicates that visitors are not finding matching content. Add `search_result_click` as a second event to compare search use with result selection. The custom `site_search` event omits the search term. Page views may still include `q` in `page_location`; redact it in the GA4 web stream settings if it should not be retained by Analytics.
 
 ### Navigation and calls to action
 
