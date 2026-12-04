@@ -10,7 +10,7 @@ submission authToken – Bearer token for the submission endpoint email – Repl
         <div>
             <h2 {{ partial "obfuscate/cls" "text-2xl font-semibold tracking-tight" | safeHTMLAttr }}>Send a Message</h2>
             <p {{ partial "obfuscate/cls" "text-sm text-muted-foreground" | safeHTMLAttr }}>Fill out the form and I will reply as soon as possible. When enabled, your name, email, subject, and message are encrypted with OpenPGP.</p>
-            <form data-contact-form {{ partial "obfuscate/cls" "space-y-4 mt-4 w-full" | safeHTMLAttr }} method="post" action="#">
+            <form data-contact-form data-ga-form="contact" data-ga-location="contact" {{ partial "obfuscate/cls" "space-y-4 mt-4 w-full" | safeHTMLAttr }} method="post" action="#">
                 <!-- Honeypot field (hidden off-screen) -->
                 <div style="position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden" aria-hidden="true">
                     <label for="hp">Leave this field empty</label>
@@ -67,6 +67,11 @@ submission authToken – Bearer token for the submission endpoint email – Repl
                   function qs(sel){ return document.querySelector(sel); }
                   function getVal(sel){ const el = qs(sel); return el ? el.value.trim() : ''; }
                   function getChecked(sel){ const el = qs(sel); return el ? el.checked : false; }
+                  function trackContactError(category){
+                    if (typeof window.__trackAnalyticsEvent === 'function') {
+                      window.__trackAnalyticsEvent('contact_form_error', { form_type: 'contact', error_category: category });
+                    }
+                  }
 
                   try {
                     const raw = localStorage.getItem('contact:unsent');
@@ -132,6 +137,7 @@ submission authToken – Bearer token for the submission endpoint email – Repl
                           showToast('PGP: encrypted message copied to clipboard.');
                         } catch(err) {
                           console.warn('Encryption failed', err);
+                          trackContactError('encryption');
                           showToast('PGP encryption failed; message was not sent.', true);
                           return false;
                         }
@@ -152,6 +158,7 @@ submission authToken – Bearer token for the submission endpoint email – Repl
                         }catch(err){
                           console.warn('Encryption failed', err);
                           setLoading(false);
+                          trackContactError('encryption');
                           showToast('PGP encryption failed; message was not sent.', true);
                           return false;
                         }
@@ -164,9 +171,15 @@ submission authToken – Bearer token for the submission endpoint email – Repl
                       if (contactAuthToken && String(contactAuthToken).length) headers['Authorization'] = String(contactAuthToken);
                       const res = await fetch(contactPostUrl, { method: 'POST', headers, body: JSON.stringify(data) });
                       setLoading(false);
-                      if (res.ok){ showToast('Message sent - thank you!'); const form = qs('[data-contact-form]'); if(form) form.reset(); try{ localStorage.removeItem('contact:unsent'); localStorage.removeItem('contact:lastPayload'); }catch(e){} return false; }
+                      if (res.ok){
+                        if (typeof window.__trackAnalyticsEvent === 'function') {
+                          window.__trackAnalyticsEvent('generate_lead', { form_type: 'contact', encryption_used: encrypt });
+                        }
+                        showToast('Message sent - thank you!'); const form = qs('[data-contact-form]'); if(form) form.reset(); try{ localStorage.removeItem('contact:unsent'); localStorage.removeItem('contact:lastPayload'); }catch(e){} return false;
+                      }
+                      trackContactError('http');
                       const txt = await res.text(); showToast('Submission failed: ' + (txt || res.statusText), true); return false;
-                    }catch(err){ setLoading(false); showToast('Submission failed: ' + (err && err.message ? err.message : 'network error'), true); return false; }
+                    }catch(err){ setLoading(false); trackContactError('network'); showToast('Submission failed: ' + (err && err.message ? err.message : 'network error'), true); return false; }
                   }
 
                   const formEl = qs('[data-contact-form]'); if(formEl) formEl.addEventListener('submit', submitContact);

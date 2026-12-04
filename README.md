@@ -183,7 +183,7 @@ id = "G-MEASUREMENT_ID"
 respectDoNotTrack = true
 ```
 
-The theme sends GA4 events for elements marked with `data-ga-event` and for mobile navigation open/close actions. Hugo's embedded partial honors the configured Google Analytics privacy settings.
+The theme sends privacy-conscious GA4 events for navigation and calls to action, contact and newsletter forms, email links, theme changes, and on-site search outcomes. It does not send search terms, email addresses, or form contents. See [the analytics guide](docs/analytics.md) for the event schema and GA4 report setup. Hugo's embedded partial honors the configured Google Analytics privacy settings.
 
 ### Google Ads
 

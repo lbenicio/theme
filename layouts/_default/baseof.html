@@ -3,6 +3,22 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no" />
+        <script>
+            (function () {
+                try {
+                    const hashParameters = new URLSearchParams(window.location.hash.slice(1));
+                    if (!hashParameters.has("q")) return;
+                    window.__themeInitialSearchQuery = hashParameters.get("q") || "";
+                    hashParameters.delete("q");
+                    const safeHash = hashParameters.toString();
+                    window.history.replaceState(
+                        window.history.state,
+                        "",
+                        window.location.pathname + window.location.search + (safeHash ? "#" + safeHash : ""),
+                    );
+                } catch (error) {}
+            })();
+        </script>
         {{/* ── Class obfuscation map (site-wide, cached) ── */}}
         {{ $cls := partialCached "obfuscate/map" . }}
         {{/* Compute dynamic title, avoiding a repeated site name. */}}

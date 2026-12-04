@@ -1,22 +1,123 @@
 <script>
+  const gaMeasurementId = {{ .Site.Config.Services.GoogleAnalytics.ID | jsonify | safeJS }};
+  const gaDisabled = {{ .Site.Config.Privacy.GoogleAnalytics.Disable | default false }};
+  const gaRespectDoNotTrack = {{ .Site.Config.Privacy.GoogleAnalytics.RespectDoNotTrack | default false }};
+  const reservedAnalyticsEvents = new Set([
+    'page_view', 'session_start', 'first_visit', 'user_engagement',
+    'click', 'scroll', 'file_download', 'form_start', 'form_submit',
+  ]);
+  const allowedAnalyticsParameters = new Set([
+    'active_filter_count', 'destination_domain', 'destination_path', 'destination_type',
+    'encryption_used', 'error_category', 'form_location', 'form_type', 'interaction_area',
+    'interaction_id', 'result_status', 'search_action', 'search_scope', 'source', 'theme',
+    'theme_mode',
+  ]);
+
+  function sanitizeAnalyticsParameters(parameters) {
+    const safeParameters = {};
+    Object.entries(parameters || {}).forEach(([name, value]) => {
+      if (!allowedAnalyticsParameters.has(name)) return;
+      if (typeof value === 'string') safeParameters[name] = value.slice(0, 100);
+      else if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) {
+        safeParameters[name] = value;
+      }
+    });
+    safeParameters.send_to = gaMeasurementId;
+    return safeParameters;
+  }
+
   function trackAnalyticsEvent(eventName, parameters) {
     try {
-      if (typeof window.gtag === 'function') {
-        window.gtag('event', eventName, parameters || {});
+      const validName = typeof eventName === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(eventName);
+      const dnt = navigator.doNotTrack || window.doNotTrack || navigator.msDoNotTrack;
+      const doNotTrack = dnt === '1' || dnt === 'yes';
+      if (
+        gaMeasurementId &&
+        !gaDisabled &&
+        (!gaRespectDoNotTrack || !doNotTrack) &&
+        validName &&
+        !reservedAnalyticsEvents.has(eventName) &&
+        typeof window.gtag === 'function'
+      ) {
+        window.gtag('event', eventName, sanitizeAnalyticsParameters(parameters));
       }
     } catch (e) {}
   }
   window.__trackAnalyticsEvent = trackAnalyticsEvent;
+
+  function analyticsInteractionArea(element) {
+    if (element.closest('nav')) return 'navigation';
+    if (element.closest('header')) return 'header';
+    if (element.closest('footer')) return 'footer';
+    return 'content';
+  }
+
+  function analyticsLinkParameters(element, includeInternalPath) {
+    const parameters = { interaction_area: analyticsInteractionArea(element) };
+    if (element.dataset.gaId) parameters.interaction_id = element.dataset.gaId;
+    const link = element instanceof HTMLAnchorElement ? element : element.closest('a[href]');
+    if (!link) return parameters;
+
+    try {
+      const destination = new URL(link.href, window.location.href);
+      if (destination.protocol !== 'http:' && destination.protocol !== 'https:') return parameters;
+      if (destination.origin === window.location.origin) {
+        parameters.destination_type = 'internal';
+        if (includeInternalPath) parameters.destination_path = destination.pathname.slice(0, 100);
+      } else {
+        parameters.destination_type = 'external';
+        parameters.destination_domain = destination.hostname.slice(0, 100);
+      }
+    } catch (e) {}
+
+    return parameters;
+  }
+
   document.addEventListener('click', function (event) {
     const target = event.target;
     const trackedElement = target && typeof target.closest === 'function'
       ? target.closest('[data-ga-event]')
       : null;
-    if (!trackedElement) return;
-    trackAnalyticsEvent(trackedElement.getAttribute('data-ga-event'), {
-      page_path: location.pathname,
-    });
+    if (trackedElement) {
+      const parameters = analyticsLinkParameters(trackedElement);
+      const searchResults = trackedElement.closest('[data-ga-search-scope]');
+      if (searchResults) parameters.search_scope = searchResults.dataset.gaSearchScope;
+      trackAnalyticsEvent(trackedElement.getAttribute('data-ga-event'), parameters);
+      return;
+    }
+
+    const link = target && typeof target.closest === 'function' ? target.closest('a[href]') : null;
+    if (!link) return;
+    const parameters = analyticsLinkParameters(link, true);
+    if (link.protocol === 'mailto:') {
+      trackAnalyticsEvent('contact_email_click', parameters);
+    } else if (link.closest('nav')) {
+      trackAnalyticsEvent('navigation_click', parameters);
+    }
   });
+
+  function trackFormInteraction(form, action) {
+    const formType = form.dataset.gaForm;
+    if (!['contact', 'newsletter'].includes(formType)) return;
+    const parameters = { form_type: formType };
+    if (form.dataset.gaLocation) parameters.form_location = form.dataset.gaLocation;
+    trackAnalyticsEvent(`${formType}_form_${action}`, parameters);
+  }
+
+  document.addEventListener('focusin', function (event) {
+    const form = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('form[data-ga-form]')
+      : null;
+    if (!form || form.dataset.gaStarted === 'true') return;
+    form.dataset.gaStarted = 'true';
+    trackFormInteraction(form, 'start');
+  });
+
+  document.addEventListener('submit', function (event) {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('form[data-ga-form]')) return;
+    trackFormInteraction(form, 'submit');
+  }, true);
 
   // Three-way theme toggle: light → dark → system
   (function () {
@@ -113,6 +214,7 @@
       }
     } catch (e) {}
     updateThemeToggleUI();
+    trackAnalyticsEvent('theme_preference_change', { theme_mode: next });
   }
   // Mobile side-drawer menu controls (explicit getElementById calls so the obfuscator rewrites tokens)
   (function(){
@@ -141,7 +243,7 @@
       // Analytics: track menu open
       try {
         if (typeof window.__trackAnalyticsEvent === 'function') {
-          window.__trackAnalyticsEvent('mobile_menu_open', { page_path: location.pathname, theme: getTheme(), source: src || 'programmatic' });
+          window.__trackAnalyticsEvent('mobile_menu_open', { theme: getTheme(), source: src || 'programmatic' });
         }
       } catch(e) {}
     }
@@ -162,7 +264,7 @@
       // Analytics: track menu close
       try {
         if (typeof window.__trackAnalyticsEvent === 'function') {
-          window.__trackAnalyticsEvent('mobile_menu_close', { page_path: location.pathname, theme: getTheme(), source: src || 'programmatic' });
+          window.__trackAnalyticsEvent('mobile_menu_close', { theme: getTheme(), source: src || 'programmatic' });
         }
       } catch(e) {}
     }
@@ -352,7 +454,6 @@
           aria-controls="mobile-drawer"
           aria-expanded="false"
           onclick="window.__openMobileMenu('button')"
-          data-ga-event="mobile_menu_open_click"
         >
           <svg xmlns="http://www.w3.org/2000/svg" {{ partial "obfuscate/cls" "h-6 w-6" | safeHTMLAttr }} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
           <span {{ partial "obfuscate/cls" "sr-only" | safeHTMLAttr }}>Open menu</span>
@@ -364,7 +465,7 @@
 </header>
 
 {{/* Drawer root and overlay as direct children of <body> to avoid header stacking context issues */}}
-<div id="mobile-drawer-overlay" {{ partial "obfuscate/cls" "fixed inset-0 z-1000" | safeHTMLAttr }} style="background-color: hsl(var(--background));" hidden onclick="window.__closeMobileMenu('overlay')" data-ga-event="mobile_menu_overlay_click"></div>
+<div id="mobile-drawer-overlay" {{ partial "obfuscate/cls" "fixed inset-0 z-1000" | safeHTMLAttr }} style="background-color: hsl(var(--background));" hidden onclick="window.__closeMobileMenu('overlay')"></div>
 <aside
   id="mobile-drawer"
   {{ partial "obfuscate/cls" "fixed inset-y-0 right-0 z-1001 w-80 max-w-[85vw] border-l bg-background text-foreground shadow-xl flex flex-col" | safeHTMLAttr }}
@@ -379,7 +480,7 @@
       <img src="{{ (printf "%s/%s" "static/favicon" "favicon.svg") | relURL }}" alt="Logo" width="24" height="24" {{ partial "obfuscate/cls" "h-6 w-6" | safeHTMLAttr }} />
       <span {{ partial "obfuscate/cls" "font-semibold text-base font-headline" | safeHTMLAttr }}>{{ .Site.Title }}</span>
     </a>
-  <button id="mobile-drawer-close" type="button" {{ partial "obfuscate/cls" "inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" | safeHTMLAttr }} aria-label="Close menu" onclick="window.__closeMobileMenu('button')" data-ga-event="mobile_menu_close_click">
+  <button id="mobile-drawer-close" type="button" {{ partial "obfuscate/cls" "inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" | safeHTMLAttr }} aria-label="Close menu" onclick="window.__closeMobileMenu('button')">
       <svg xmlns="http://www.w3.org/2000/svg" {{ partial "obfuscate/cls" "h-5 w-5" | safeHTMLAttr }} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       <span {{ partial "obfuscate/cls" "sr-only" | safeHTMLAttr }}>Close</span>
     </button>

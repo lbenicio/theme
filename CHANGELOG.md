@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Track navigation, primary calls to action, email-link clicks, theme changes, contact and newsletter form activity, and privacy-safe on-site search outcomes in GA4.
+- Document the event parameters, custom definitions, and report recipes for each GA4 property.
+
+### Changed
+
+- Keep free-text search terms out of URL fragments and analytics events while retaining search functionality.
+
 ## [0.7.2] - 2026-11-27
 
 ### Fixed

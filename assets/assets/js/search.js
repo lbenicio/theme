@@ -7,6 +7,11 @@
   const script = document.currentScript;
   const INDEX_URL = script?.dataset?.indexUrl || "/post/index.json";
   const BASE_PATH = script?.dataset?.basePath || "";
+  const SEARCH_SCOPE = INDEX_URL.includes("publication")
+    ? "publications"
+    : INDEX_URL.includes("reading")
+      ? "reading_list"
+      : "posts";
   const CONTAINER_ID = "blog-results";
   const ITEMS_PER_PAGE = 12;
 
@@ -16,6 +21,17 @@
   let activeCategories = new Set();
   let searchQuery = "";
   let currentPage = 1;
+
+  function trackSearch(action, resultCount) {
+    if (typeof window.__trackAnalyticsEvent !== "function") return;
+    if (!searchQuery && activeTags.size === 0 && activeCategories.size === 0 && action !== "clear") return;
+    window.__trackAnalyticsEvent("site_search", {
+      search_scope: SEARCH_SCOPE,
+      search_action: action,
+      result_status: resultCount === 0 ? "no_results" : "has_results",
+      active_filter_count: activeTags.size + activeCategories.size,
+    });
+  }
 
   // ---- DOM refs ----
   const searchInput = document.getElementById("blog-search-input");
@@ -48,7 +64,8 @@
         c = p.get("categories");
       activeTags = t ? new Set(t.split(",").filter(Boolean)) : new Set();
       activeCategories = c ? new Set(c.split(",").filter(Boolean)) : new Set();
-      searchQuery = p.get("q") || "";
+      searchQuery = p.get("q") || window.__themeInitialSearchQuery || "";
+      window.__themeInitialSearchQuery = "";
       currentPage = parseInt(p.get("page")) || 1;
       if (searchInput && document.activeElement !== searchInput)
         searchInput.value = searchQuery;
@@ -62,7 +79,6 @@
     if (activeTags.size) sp.set("tags", [...activeTags].sort().join(","));
     if (activeCategories.size)
       sp.set("categories", [...activeCategories].sort().join(","));
-    if (searchQuery) sp.set("q", searchQuery);
     if (currentPage > 1) sp.set("page", String(currentPage));
     const qs = sp.toString();
     window.location.hash = qs ? "#" + qs : "";
@@ -200,7 +216,7 @@
         }
         currentPage = 1;
         writeURLParams();
-        render();
+        trackSearch("filter", render());
       });
     });
 
@@ -214,7 +230,7 @@
         if (searchInput) searchInput.value = "";
         currentPage = 1;
         writeURLParams();
-        render();
+        trackSearch("clear", render());
       });
     }
 
@@ -257,6 +273,7 @@
         if (section) section.appendChild(container);
       }
     }
+    container.dataset.gaSearchScope = SEARCH_SCOPE;
 
     if (filtered.length === 0) {
       container.innerHTML = `<li class="col-span-full text-sm text-muted-foreground py-8 text-center">No posts match your filters.</li>`;
@@ -270,10 +287,10 @@
       .map(
         (post) => `
       <li class="border rounded-lg overflow-hidden flex flex-col transition-colors">
-        ${post.cover ? `<a href="${post.link}" class="block aspect-video bg-muted"><img src="${post.cover}" alt="" class="w-full h-full object-cover" loading="lazy" /></a>` : ""}
+        ${post.cover ? `<a href="${post.link}" data-ga-event="search_result_click" class="block aspect-video bg-muted"><img src="${post.cover}" alt="" class="w-full h-full object-cover" loading="lazy" /></a>` : ""}
         <div class="p-4 flex flex-col gap-2 grow">
           <h2 class="font-semibold text-lg leading-tight">
-            <a href="${post.link}" class="underline underline-offset-4 hover:bg-muted">${post.title}</a>
+            <a href="${post.link}" data-ga-event="search_result_click" class="underline underline-offset-4 hover:bg-muted">${post.title}</a>
           </h2>
           <div class="text-xs text-muted-foreground">${post.date || post.year || ""}</div>
           ${post.description ? `<p class="text-sm text-muted-foreground line-clamp-3">${post.description}</p>` : ""}
@@ -356,7 +373,7 @@
   // ---- Main render ----
   function render() {
     const posts = allPosts.length ? allPosts : [];
-    if (!posts.length) return;
+    if (!posts.length) return 0;
 
     const filtered = filterPosts(posts);
     const filterData = collectFilters(posts);
@@ -381,11 +398,12 @@
       if (serverNav && serverNav.tagName === "NAV")
         serverNav.style.display = "";
       writeURLParams();
-      return;
+      return filtered.length;
     }
 
     renderPosts(filtered);
     renderPagination(filtered.length);
+    return filtered.length;
   }
 
   // ---- Events ----
@@ -397,7 +415,7 @@
         searchQuery = searchInput.value.trim();
         currentPage = 1;
         writeURLParams();
-        render();
+        trackSearch("query", render());
       }, 250);
     });
   }
@@ -419,7 +437,7 @@
   if (posts.length) {
     // Trigger render via hash (handles both initial load and hash changes)
     readURLParams();
-    render();
+    trackSearch("shared_filter", render());
   }
 
   // Listen for popstate (back/forward navigation)

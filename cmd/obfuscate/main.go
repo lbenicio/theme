@@ -62,6 +62,10 @@ var protectedSet = map[string]bool{
 	"data:hp":                     true,
 	"data:pgp-error":              true,
 	"data:ga-event":               true,
+	"data:ga-form":                true,
+	"data:ga-id":                  true,
+	"data:ga-location":            true,
+	"data:ga-search-scope":        true,
 	// Search JS data attributes (must not be obfuscated)
 	"data:index-url":           true,
 	"data:base-path":           true,

@@ -86,7 +86,7 @@
           {{/* Render variant-specific content */}}
           {{ if eq $variant "newsletter" }}
             <div {{ partial "obfuscate/cls" "mt-8" | safeHTMLAttr }}>
-              <form method="post" action="{{ .Site.Params.newsletterPostUrl }}" {{ partial "obfuscate/cls" "listmonk-form" | safeHTMLAttr }} data-newsletter-checkbox-id="{{ .Site.Params.newsletterCheckboxId | default "newsletter-checkbox" }}">
+              <form method="post" action="{{ .Site.Params.newsletterPostUrl }}" {{ partial "obfuscate/cls" "listmonk-form" | safeHTMLAttr }} data-ga-form="newsletter" data-ga-location="homepage" data-newsletter-checkbox-id="{{ .Site.Params.newsletterCheckboxId | default "newsletter-checkbox" }}">
                 <div>
                   <h3>Subscribe</h3>
                   <input type="hidden" name="nonce" value="{{ .Site.Params.newsletterNonce }}" />
@@ -160,11 +160,11 @@
       <p {{ partial "obfuscate/cls" "max-w-2xl mx-auto text-lg text-muted-foreground" | safeHTMLAttr }}>{{ .Params.subtitle | default .Site.Params.homepageSubtitle | default "This is a personal space to learn about my journey, skills, and passions. Explore to learn more about me and feel free to get in touch." }}</p>
     </section>
     <div {{ partial "obfuscate/cls" "flex flex-col sm:flex-row items-center gap-4" | safeHTMLAttr }}>
-      <a href="/about" {{ partial "obfuscate/cls" "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-base font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 px-6 py-3 bg-accent text-accent-foreground hover:bg-accent/90" | safeHTMLAttr }}>
+      <a href="/about" data-ga-event="primary_cta_click" data-ga-id="home_about" {{ partial "obfuscate/cls" "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-base font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 px-6 py-3 bg-accent text-accent-foreground hover:bg-accent/90" | safeHTMLAttr }}>
         Learn More About Me
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
       </a>
-      <a href="/contact" {{ partial "obfuscate/cls" "inline-flex items-center justify-center whitespace-nowrap rounded-md text-base font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 px-6 py-3 border bg-background hover:bg-muted" | safeHTMLAttr }}>Contact Me</a>
+      <a href="/contact" data-ga-event="primary_cta_click" data-ga-id="home_contact" {{ partial "obfuscate/cls" "inline-flex items-center justify-center whitespace-nowrap rounded-md text-base font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 px-6 py-3 border bg-background hover:bg-muted" | safeHTMLAttr }}>Contact Me</a>
     </div>
   </div>
 {{ end }}

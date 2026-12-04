@@ -6,7 +6,8 @@
   {{ $checkboxId := .Get "checkboxId" | default .Site.Params.newsletterCheckboxId }}
   {{ $checkboxValue := .Get "checkboxValue" | default .Site.Params.newsletterCheckboxValue }}
   {{ $checkboxName := .Get "checkboxName" | default .Site.Params.newsletterCheckboxName | default "l" }}
-  <form action="{{ $action }}" method="post" {{ partial "obfuscate/cls" "mt-4 space-y-2 listmonk-form" | safeHTMLAttr }} data-newsletter-checkbox-id="{{ $checkboxId | default "newsletter-checkbox" }}">
+  {{ $analyticsLocation := .Get "analyticsLocation" | default "content" }}
+  <form action="{{ $action }}" method="post" {{ partial "obfuscate/cls" "mt-4 space-y-2 listmonk-form" | safeHTMLAttr }} data-ga-form="newsletter" data-ga-location="{{ $analyticsLocation }}" data-newsletter-checkbox-id="{{ $checkboxId | default "newsletter-checkbox" }}">
     <input type="hidden" name="nonce" value="{{ $nonce }}" />
     <input type="text" name="name" placeholder="Your name (optional)" {{ partial "obfuscate/cls" "w-full rounded-md border px-3 py-2" | safeHTMLAttr }} />
     <input type="email" name="email" placeholder="you@example.com" required {{ partial "obfuscate/cls" "w-full rounded-md border px-3 py-2" | safeHTMLAttr }} />
