@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+## [0.8.0] - 2026-12-06
+
 ### Added
 
 - Track navigation, primary calls to action, email-link clicks, theme changes, contact and newsletter form activity, and privacy-safe on-site search outcomes in GA4.
